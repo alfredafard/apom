@@ -1,0 +1,46 @@
+# APOM App-Specific Baseline Profile
+# Merged automatically with AndroidX/Compose library profiles and rewritten for R8.
+# Pre-compiles cold startup, 120Hz scrolling, artwork decoding, and Media3 playback paths.
+
+# Cold startup & top-level shell
+HSPLcom/apom/music/ApomApplication;->**(**)**
+HSPLcom/apom/music/MainActivity;->**(**)**
+HSPLcom/apom/music/ApomAppKt;->**(**)**
+HSPLcom/apom/music/ApomAppKt$**;->**(**)**
+Lcom/apom/music/ApomApplication;
+Lcom/apom/music/MainActivity;
+Lcom/apom/music/ApomAppKt;
+
+# Design system (theme, TrackArtwork, WavySeekBar, ApomWavyLoader, BlurredArtworkBackground)
+HSPLcom/apom/music/core/designsystem/**;->**(**)**
+Lcom/apom/music/core/designsystem/**;
+
+# Playback controller, MediaSessionService, Audio DSP & Foreground playback
+HSPLcom/apom/music/core/player/**;->**(**)**
+Lcom/apom/music/core/player/**;
+HSPLcom/apom/music/core/audio/**;->**(**)**
+
+# Core data paths loaded on launch
+HSPLcom/apom/music/core/datastore/**;->**(**)**
+HSPLcom/apom/music/core/database/**;->**(**)**
+HSPLcom/apom/music/core/local/**;->**(**)**
+HSPLcom/apom/music/core/model/**;->**(**)**
+
+# Primary screens & 120Hz scrolling lists
+HSPLcom/apom/music/feature/feed/**;->**(**)**
+HSPLcom/apom/music/feature/local/**;->**(**)**
+HSPLcom/apom/music/feature/player/**;->**(**)**
+Lcom/apom/music/feature/feed/**;
+Lcom/apom/music/feature/local/**;
+Lcom/apom/music/feature/player/**;
+
+# Coil image loading hot path
+HSPLcoil/RealImageLoader;->**(**)**
+HSPLcoil/memory/**;->**(**)**
+HSPLcoil/decode/**;->**(**)**
+HSPLcoil/intercept/**;->**(**)**
+
+# Media3 / ExoPlayer hot path
+HSPLandroidx/media3/exoplayer/ExoPlayerImpl;->**(**)**
+HSPLandroidx/media3/exoplayer/ExoPlayerImplInternal;->**(**)**
+HSPLandroidx/media3/session/MediaSessionImpl;->**(**)**

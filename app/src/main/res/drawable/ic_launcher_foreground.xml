@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="1"
+        android:translateY="1">
+        <!-- Lowercase 'a' bowl (tilted subtly like a musical note head) with true even-odd counter hole -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M45,49.5 C53.8,48.2 59.5,53.8 59.5,62.3 C59.5,70.5 52.8,76.3 44.2,76.3 C35.4,76.3 29.8,70.6 30.2,62.5 C30.6,54.8 36.6,50.7 45,49.5 Z M44.8,56.8 C40.4,57.2 37.8,59.4 37.7,62.7 C37.6,66.2 40.2,68.8 44.4,68.8 C48.8,68.8 51.9,66.1 51.9,62.5 C51.9,58.8 48.9,56.4 44.8,56.8 Z" />
+        <!-- Single unified path for vertical stem + eighth-note flag (ZERO seam line!) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M52.0,31.9 C52.0,29.6 53.7,28.0 56.0,28.0 C64.2,28.0 74.2,33.6 74.2,45.2 C74.2,46.6 72.9,47.3 71.8,46.5 C68.4,43.7 64.8,41.0 59.8,40.4 L59.8,71.9 C59.8,74.1 58.1,75.8 55.9,75.8 C53.7,75.8 52.0,74.1 52.0,71.9 Z" />
+    </group>
+</vector>
