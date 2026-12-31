@@ -47,9 +47,10 @@ jobs:
             echo "::error::Missing one or more required signing secrets: APOM_KEYSTORE_BASE64, APOM_KEYSTORE_PASSWORD, APOM_KEY_ALIAS, APOM_KEY_PASSWORD"
             exit 1
           fi
-          echo "$APOM_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/apom-release.jks"
+          printf '%s' "$APOM_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/apom-release.jks"
+          test -s "$RUNNER_TEMP/apom-release.jks"
           echo "APOM_KEYSTORE_PATH=$RUNNER_TEMP/apom-release.jks" >> "$GITHUB_ENV"
-          echo "Decoded release signing keystore."
+          echo "Decoded release signing keystore ($(wc -c < "$RUNNER_TEMP/apom-release.jks") bytes)."
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
