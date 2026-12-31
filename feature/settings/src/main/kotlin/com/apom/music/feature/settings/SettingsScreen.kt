@@ -981,7 +981,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Text(
-                            text = "Alfred's Part of Mind • v0.1.0 • GPL-3.0",
+                            text = "Alfred's Part of Mind • v1.0.0 • GPL-3.0",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

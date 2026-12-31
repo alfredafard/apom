@@ -15,8 +15,8 @@ android {
         applicationId = "com.apom.music"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
     }
 
     buildFeatures {
@@ -40,7 +40,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            val releaseSigning = signingConfigs.findByName("release")
+            if (releaseSigning == null && System.getenv("CI") == "true") {
+                error("Missing release signing config in CI! Set APOM_KEYSTORE_PATH, APOM_KEYSTORE_PASSWORD, APOM_KEY_ALIAS, and APOM_KEY_PASSWORD.")
+            }
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

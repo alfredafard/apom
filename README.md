@@ -90,7 +90,7 @@ If no signing keystore is provided, `:app:assembleRelease` falls back to the deb
 | `APOM_KEY_ALIAS` | Key alias |
 | `APOM_KEY_PASSWORD` | Key password |
 
-The included GitHub Actions workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)) automatically builds on pushes to `main` and publishes a GitHub Release with the APK whenever you push a `v*` tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`). To sign CI releases, configure `APOM_KEYSTORE_BASE64`, `APOM_KEYSTORE_PASSWORD`, `APOM_KEY_ALIAS`, and `APOM_KEY_PASSWORD` in repository secrets.
+The included GitHub Actions workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)) automatically builds on pushes to `main` and publishes a signed GitHub Release with the APK whenever you push a `v*` tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`). CI strictly requires `APOM_KEYSTORE_BASE64`, `APOM_KEYSTORE_PASSWORD`, `APOM_KEY_ALIAS`, and `APOM_KEY_PASSWORD` in repository secrets (no debug-signed fallback).
 
 ---
 

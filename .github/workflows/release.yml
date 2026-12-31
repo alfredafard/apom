@@ -36,17 +36,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode release keystore (optional)
+      - name: Decode release keystore (required)
         env:
           APOM_KEYSTORE_BASE64: ${{ secrets.APOM_KEYSTORE_BASE64 }}
+          APOM_KEYSTORE_PASSWORD: ${{ secrets.APOM_KEYSTORE_PASSWORD }}
+          APOM_KEY_ALIAS: ${{ secrets.APOM_KEY_ALIAS }}
+          APOM_KEY_PASSWORD: ${{ secrets.APOM_KEY_PASSWORD }}
         run: |
-          if [ -n "$APOM_KEYSTORE_BASE64" ]; then
-            echo "$APOM_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/apom-release.jks"
-            echo "APOM_KEYSTORE_PATH=$RUNNER_TEMP/apom-release.jks" >> "$GITHUB_ENV"
-            echo "Using repository release signing keystore."
-          else
-            echo "No APOM_KEYSTORE_BASE64 secret set; falling back to debug signing config."
+          if [ -z "$APOM_KEYSTORE_BASE64" ] || [ -z "$APOM_KEYSTORE_PASSWORD" ] || [ -z "$APOM_KEY_ALIAS" ] || [ -z "$APOM_KEY_PASSWORD" ]; then
+            echo "::error::Missing one or more required signing secrets: APOM_KEYSTORE_BASE64, APOM_KEYSTORE_PASSWORD, APOM_KEY_ALIAS, APOM_KEY_PASSWORD"
+            exit 1
           fi
+          echo "$APOM_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/apom-release.jks"
+          echo "APOM_KEYSTORE_PATH=$RUNNER_TEMP/apom-release.jks" >> "$GITHUB_ENV"
+          echo "Decoded release signing keystore."
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
