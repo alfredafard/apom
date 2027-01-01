@@ -32,6 +32,9 @@ class WaveformExtractor @Inject constructor(
 
     suspend fun extractForUri(uriString: String?, barCount: Int = 60): List<Float>? {
         if (uriString.isNullOrBlank()) return null
+        if (uriString.startsWith("http://", ignoreCase = true) || uriString.startsWith("https://", ignoreCase = true)) {
+            return null
+        }
         val key = sha1(uriString)
         memCache.get(key)?.let { return it }
 

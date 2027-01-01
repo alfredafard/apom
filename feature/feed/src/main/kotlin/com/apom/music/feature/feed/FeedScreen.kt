@@ -171,7 +171,7 @@ class FeedViewModel @Inject constructor(
         }
         viewModelScope.launch {
             preferences.settingsFlow
-                .map { listOf(it.favoriteGenres, it.useLocalInFeed, it.smartRecommendations, it.blockedArtists, it.followedArtists) }
+                .map { listOf(it.favoriteGenres, it.useLocalInFeed, it.smartRecommendations, it.blockedArtists, it.followedArtists, it.localOnlyMode) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect {
@@ -181,7 +181,7 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             networkMonitor.isOnlineFlow.collect { online ->
                 _state.update { it.copy(isOnline = online) }
-                if (online && initialBootDone && _state.value.sections.isEmpty() && !_state.value.isLoading) {
+                if (online && initialBootDone && _state.value.sections.isEmpty() && !_state.value.isLoading && !preferences.currentSettings().localOnlyMode) {
                     refresh()
                 }
             }
@@ -220,6 +220,10 @@ class FeedViewModel @Inject constructor(
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
+            if (preferences.currentSettings().localOnlyMode) {
+                _state.update { it.copy(isLoading = false) }
+                return@launch
+            }
             if (!networkMonitor.isOnline.value) {
                 _state.update { it.copy(isLoading = false, isOnline = false) }
                 return@launch

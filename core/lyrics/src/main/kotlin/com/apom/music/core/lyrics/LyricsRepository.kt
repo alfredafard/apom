@@ -57,6 +57,10 @@ class LyricsRepository @Inject constructor(
             }
         }
 
+        if (preferences.currentSettings().localOnlyMode) {
+            error("Local-only mode is enabled — no cached lyrics for this track.")
+        }
+
         val lookup = cleanMetadataForLookup(track)
         val hasArtist = lookup.artist.isNotBlank() &&
             !lookup.artist.equals("Unknown Artist", ignoreCase = true) &&
@@ -97,7 +101,11 @@ class LyricsRepository @Inject constructor(
         data: LyricsData,
         targetLanguageOverride: TranslationLanguage? = null,
     ): Result<LyricsData> = runCatching {
-        val target = targetLanguageOverride ?: preferences.currentSettings().translationLanguage
+        val currentPrefs = preferences.currentSettings()
+        if (currentPrefs.localOnlyMode) {
+            return@runCatching data
+        }
+        val target = targetLanguageOverride ?: currentPrefs.translationLanguage
         if (target == TranslationLanguage.OFF || data.lines.isEmpty()) {
             return@runCatching data.copy(
                 lines = data.lines.map { it.copy(persianTranslation = null) },

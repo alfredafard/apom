@@ -42,6 +42,7 @@ data class UserSettings(
     val shareLinkFormat: ShareLinkFormat = ShareLinkFormat.APOM,
     val blockedArtists: Set<String> = emptySet(),
     val followedArtists: Set<String> = emptySet(),
+    val localOnlyMode: Boolean = false,
 ) {
     val isDeezerSignedIn: Boolean get() = deezerArl.isNotBlank()
 }
@@ -70,6 +71,7 @@ class ApomPreferences @Inject constructor(
         val SHARE_LINK_FORMAT = stringPreferencesKey("share_link_format")
         val BLOCKED_ARTISTS = stringPreferencesKey("blocked_artists")
         val FOLLOWED_ARTISTS = stringPreferencesKey("followed_artists")
+        val LOCAL_ONLY_MODE = booleanPreferencesKey("local_only_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.apomDataStore.data.map { prefs ->
@@ -108,6 +110,7 @@ class ApomPreferences @Inject constructor(
                 .split("||").map { it.trim() }.filter { it.isNotBlank() }.toSet(),
             followedArtists = prefs[Keys.FOLLOWED_ARTISTS].orEmpty()
                 .split("||").map { it.trim() }.filter { it.isNotBlank() }.toSet(),
+            localOnlyMode = prefs[Keys.LOCAL_ONLY_MODE] ?: false,
         )
     }
 
@@ -265,5 +268,9 @@ class ApomPreferences @Inject constructor(
 
     suspend fun clearFollowedArtists() {
         context.apomDataStore.edit { it.remove(Keys.FOLLOWED_ARTISTS) }
+    }
+
+    suspend fun setLocalOnlyMode(enabled: Boolean) {
+        context.apomDataStore.edit { it[Keys.LOCAL_ONLY_MODE] = enabled }
     }
 }

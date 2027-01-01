@@ -449,7 +449,7 @@ private fun WelcomeMetalStep(
                 border = BorderStroke(1.dp, MetalEmber.copy(alpha = 0.45f)),
             ) {
                 Text(
-                    text = "APOM • v1.0.0",
+                    text = "APOM • v1.1.0",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color(0xFFFFB3BC),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),

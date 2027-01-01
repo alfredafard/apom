@@ -182,8 +182,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -215,16 +217,24 @@ class PlayerViewModel @Inject constructor(
     val loopStartMs: StateFlow<Long?> = playbackController.loopStartMs
     val loopEndMs: StateFlow<Long?> = playbackController.loopEndMs
 
-    // Real waveform envelope extracted off-main for local & downloaded tracks!
+    // Real waveform envelope extracted off-main for local, saved, and cached online MP3 tracks!
     val waveformAmplitudes: StateFlow<List<Float>?> = playbackState
-        .flatMapLatest { state ->
+        .map { state ->
             val track = state.currentTrack
-            val uri = track?.localUri?.takeIf { it.isNotBlank() }
+            val uri = state.activeMediaUri?.takeIf { it.isNotBlank() }
+                ?: track?.localUri?.takeIf { it.isNotBlank() }
                 ?: track?.downloadedPath?.takeIf { it.isNotBlank() }
-            if (uri == null) flowOf<List<Float>?>(null)
-            else kotlinx.coroutines.flow.flow<List<Float>?> {
-                emit(null)
-                emit(waveformExtractor.extractForUri(uri, barCount = 56))
+            track?.id to uri
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { (trackId, uri) ->
+            if (trackId == null || uri == null) {
+                flowOf<List<Float>?>(null)
+            } else {
+                kotlinx.coroutines.flow.flow<List<Float>?> {
+                    emit(null)
+                    emit(waveformExtractor.extractForUri(uri, barCount = 56))
+                }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

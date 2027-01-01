@@ -117,6 +117,13 @@ class ArtistViewModel @Inject constructor(
 
     fun load(artistIdOrName: String, isId: Boolean) {
         viewModelScope.launch {
+            if (preferences.currentSettings().localOnlyMode) {
+                _state.value = ArtistUiState(
+                    isLoading = false,
+                    error = "Local-only mode is active. Disable it in Settings to view online artist profiles.",
+                )
+                return@launch
+            }
             _state.value = ArtistUiState(isLoading = true)
             val result = if (isId) {
                 deezerCatalogClient.getArtistProfileById(artistIdOrName)

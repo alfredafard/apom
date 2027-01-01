@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -117,6 +119,7 @@ class SettingsViewModel @Inject constructor(
     private val preferences: ApomPreferences,
     private val apomRepository: ApomRepository,
     private val waveformExtractor: WaveformExtractor,
+    private val updateChecker: GitHubUpdateChecker,
 ) : ViewModel() {
     val settings: StateFlow<UserSettings> = preferences.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
@@ -132,6 +135,21 @@ class SettingsViewModel @Inject constructor(
 
     private val _statusNotice = MutableStateFlow<String?>(null)
     val statusNotice: StateFlow<String?> = _statusNotice.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
+    val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
+
+    fun checkForUpdates() {
+        if (_updateState.value is UpdateCheckState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = UpdateCheckState.Checking
+            _updateState.value = updateChecker.checkLatestRelease()
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.value = UpdateCheckState.Idle
+    }
 
     init {
         refreshCacheSize()
@@ -237,6 +255,7 @@ class SettingsViewModel @Inject constructor(
             put("useLocalInFeed", st.useLocalInFeed)
             put("smartRecommendations", st.smartRecommendations)
             put("shareLinkFormat", st.shareLinkFormat.name)
+            put("localOnlyMode", st.localOnlyMode)
             put("favoriteGenres", JSONArray(st.favoriteGenres.map { it.name }))
             put("blockedArtists", JSONArray(st.blockedArtists.toList()))
             put("followedArtists", JSONArray(st.followedArtists.toList()))
@@ -313,6 +332,7 @@ class SettingsViewModel @Inject constructor(
             if (p.has("volumeNormalization")) preferences.setVolumeNormalization(p.optBoolean("volumeNormalization", false))
             if (p.has("useLocalInFeed")) preferences.setUseLocalInFeed(p.optBoolean("useLocalInFeed", true))
             if (p.has("smartRecommendations")) preferences.setSmartRecommendations(p.optBoolean("smartRecommendations", true))
+            if (p.has("localOnlyMode")) preferences.setLocalOnlyMode(p.optBoolean("localOnlyMode", false))
             p.optString("shareLinkFormat").takeIf { it.isNotBlank() }?.let {
                 runCatching { ShareLinkFormat.valueOf(it) }.getOrNull()?.let { s -> preferences.setShareLinkFormat(s) }
             }
@@ -440,6 +460,7 @@ class SettingsViewModel @Inject constructor(
     fun setShareLinkFormat(format: ShareLinkFormat) = viewModelScope.launch { preferences.setShareLinkFormat(format) }
     fun setUseLocalInFeed(enabled: Boolean) = viewModelScope.launch { preferences.setUseLocalInFeed(enabled) }
     fun setSmartRecommendations(enabled: Boolean) = viewModelScope.launch { preferences.setSmartRecommendations(enabled) }
+    fun setLocalOnlyMode(enabled: Boolean) = viewModelScope.launch { preferences.setLocalOnlyMode(enabled) }
     fun toggleFavoriteGenre(genre: GenreTag) = viewModelScope.launch {
         val current = settings.value.favoriteGenres
         val next = if (genre in current) current - genre else current + genre
@@ -472,6 +493,7 @@ fun SettingsScreen(
     val artworkCacheSizeMb by viewModel.artworkCacheSizeMb.collectAsState()
     val waveformCacheSizeMb by viewModel.waveformCacheSizeMb.collectAsState()
     val statusNotice by viewModel.statusNotice.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -484,6 +506,13 @@ fun SettingsScreen(
         if (uri != null) viewModel.importBackupFromUri(uri)
     }
     val context = LocalContext.current
+    val appVersion = remember(context) { getAppVersionName(context) }
+
+    UpdateCheckDialog(
+        state = updateState,
+        onRetry = viewModel::checkForUpdates,
+        onDismiss = viewModel::dismissUpdateDialog,
+    )
 
     var showDeezerLogin by remember { mutableStateOf(false) }
     BackHandler(enabled = showDeezerLogin) { showDeezerLogin = false }
@@ -649,6 +678,20 @@ fun SettingsScreen(
             }
         }
 
+        // Local-only mode (disables Feed & all online features)
+        item { SettingsSectionHeader("Library Mode", Icons.Rounded.CloudOff) }
+        item {
+            SettingsCard {
+                SettingsToggleRow(
+                    title = "Local-only mode",
+                    subtitle = "Hide Feed and disable online streaming, search, radio & lyric lookups",
+                    checked = settings.localOnlyMode,
+                    onCheckedChange = viewModel::setLocalOnlyMode,
+                )
+            }
+        }
+
+        if (!settings.localOnlyMode) {
         // 1. Account
         item { SettingsSectionHeader("Account", Icons.Rounded.AccountCircle) }
         item {
@@ -744,6 +787,7 @@ fun SettingsScreen(
                 }
             }
         }
+        } // end if (!settings.localOnlyMode)
 
         // 3. Audio & Playback
         item { SettingsSectionHeader("Audio & Playback", Icons.Rounded.GraphicEq) }
@@ -958,7 +1002,20 @@ fun SettingsScreen(
             }
         }
 
-        // 8. Dedicated About entry at the bottom of Settings
+        // 8. Check for updates + Dedicated About entry at the bottom of Settings
+        item { SettingsSectionHeader("Updates & About", Icons.Rounded.Update) }
+        item {
+            SettingsCard {
+                SettingsActionRow(
+                    icon = Icons.Rounded.Update,
+                    title = "Check for updates",
+                    subtitle = "Current version: v$appVersion • GitHub Releases",
+                    actionLabel = "Check",
+                    enabled = updateState !is UpdateCheckState.Checking,
+                    onClick = viewModel::checkForUpdates,
+                )
+            }
+        }
         item {
             Surface(
                 onClick = onOpenAbout,
@@ -981,7 +1038,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Text(
-                            text = "Alfred's Part of Mind • v1.0.0 • GPL-3.0",
+                            text = "Alfred's Part of Mind • v$appVersion • GPL-3.0",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

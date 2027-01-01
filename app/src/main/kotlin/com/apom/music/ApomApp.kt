@@ -155,10 +155,22 @@ fun ApomApp(
         return
     }
 
-    val defaultTab = remember {
-        if (!isOnline && settings.autoOpenLocalWhenOffline) MainTab.LOCAL else MainTab.FEED
+    val visibleTabs = remember(settings.localOnlyMode) {
+        if (settings.localOnlyMode) {
+            listOf(MainTab.LOCAL, MainTab.SETTINGS)
+        } else {
+            MainTab.entries
+        }
+    }
+    val defaultTab = remember(settings.localOnlyMode) {
+        if (settings.localOnlyMode || (!isOnline && settings.autoOpenLocalWhenOffline)) MainTab.LOCAL else MainTab.FEED
     }
     var activeTab by rememberSaveable { mutableStateOf(defaultTab) }
+    LaunchedEffect(settings.localOnlyMode) {
+        if (settings.localOnlyMode && activeTab == MainTab.FEED) {
+            activeTab = MainTab.LOCAL
+        }
+    }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     val playerReveal = remember { Animatable(if (playerExpanded) 1f else 0f) }
@@ -432,6 +444,7 @@ fun ApomApp(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             FloatingNavCapsule(
+                                tabs = visibleTabs,
                                 activeTab = activeTab,
                                 isSearchActive = searchOpen,
                                 onSelectTab = { tab ->
@@ -456,7 +469,7 @@ fun ApomApp(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.Search,
-                                        contentDescription = "Search Deezer and Local",
+                                        contentDescription = if (settings.localOnlyMode) "Search Local music" else "Search Deezer and Local",
                                         tint = if (searchOpen) {
                                             MaterialTheme.colorScheme.onPrimary
                                         } else {
@@ -558,6 +571,7 @@ private fun AmbientWashLayer(
 
 @Composable
 private fun FloatingNavCapsule(
+    tabs: List<MainTab>,
     activeTab: MainTab,
     isSearchActive: Boolean,
     onSelectTab: (MainTab) -> Unit,
@@ -576,7 +590,7 @@ private fun FloatingNavCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            MainTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val selected = !isSearchActive && activeTab == tab
                 val tabWeight by animateFloatAsState(
                     targetValue = when {

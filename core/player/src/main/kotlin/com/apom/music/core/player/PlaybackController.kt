@@ -88,6 +88,7 @@ data class PlaybackUiState(
     val errorMessage: String? = null,
     val isRadioLoading: Boolean = false,
     val activeSourceLabel: String = "OFFLINE",
+    val activeMediaUri: String? = null,
 )
 
 /**
@@ -168,15 +169,18 @@ class PlaybackController @Inject constructor(
     private var pendingResumeTrackId: String? = null
     private var pendingResumePositionMs: Long = 0L
     private var lastPersistedAtMs: Long = 0L
+    @Volatile
+    private var localOnlyModeCache: Boolean = false
     private val snapshotFile = java.io.File(context.filesDir, "last_playback.json")
 
     init {
         scope.launch {
             preferences.settingsFlow
-                .map { it.volumeNormalization }
+                .map { it.volumeNormalization to it.localOnlyMode }
                 .distinctUntilChanged()
-                .collect { enabled ->
-                    audioEffectEngine.setVolumeNormalization(enabled)
+                .collect { (normEnabled, localOnly) ->
+                    audioEffectEngine.setVolumeNormalization(normEnabled)
+                    localOnlyModeCache = localOnly
                 }
         }
         restoreLastPlaybackPaused()
@@ -279,7 +283,7 @@ class PlaybackController @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             val track = _state.value.currentTrack
             // Retry once with a fresh stream (and delete any possibly corrupted Deezer cache file).
-            if (track != null && track.sourceType == SourceType.ONLINE && retriedTrackId != track.id && networkMonitor.isOnline.value) {
+            if (track != null && track.sourceType == SourceType.ONLINE && !localOnlyModeCache && retriedTrackId != track.id && networkMonitor.isOnline.value) {
                 retriedTrackId = track.id
                 deleteCorruptDeezerCache(track)
                 resolveAndStart(track)
@@ -310,6 +314,8 @@ class PlaybackController @Inject constructor(
                 isBuffering = true,
                 isRadioLoading = false,
                 errorMessage = null,
+                activeMediaUri = track.localUri?.takeIf { it.isNotBlank() }
+                    ?: track.downloadedPath?.takeIf { it.isNotBlank() },
             )
         }
         _progressState.value = PlaybackProgress(positionMs = 0L, durationMs = track.durationMs)
@@ -413,7 +419,12 @@ class PlaybackController @Inject constructor(
                 player.prepare()
                 isResolvingNext = false
                 trackStartedAtMs = System.currentTimeMillis()
-                _state.update { it.copy(activeSourceLabel = source.sourceLabel) }
+                _state.update {
+                    it.copy(
+                        activeSourceLabel = source.sourceLabel,
+                        activeMediaUri = source.uri.toString(),
+                    )
+                }
                 persistLastPlayback(positionOverrideMs = startPositionMs)
             }.onFailure {
                 if (token == currentLoadToken) {
@@ -487,12 +498,17 @@ class PlaybackController @Inject constructor(
             return ResolvedPlaybackSource(Uri.parse(savedPath), sourceLabel = "SAVED MP3")
         }
 
+        val prefs = preferences.currentSettings()
+        if (prefs.localOnlyMode) {
+            error("Local-only mode is enabled. Disable it in Settings to stream online tracks.")
+        }
+
         if (!networkMonitor.isOnline.value) return null
 
         val notes = mutableListOf<String>()
 
         // 1. Deezer (user's own ARL -> full official MP3 128/320 decrypted locally)
-        if (preferences.currentSettings().isDeezerSignedIn) {
+        if (prefs.isDeezerSignedIn) {
             val dz = deezerResolver.resolveByTrack(track)
             dz.getOrNull()?.let {
                 return ResolvedPlaybackSource(Uri.parse(it.url), it.userAgent, it.providerLabel)
@@ -508,7 +524,7 @@ class PlaybackController @Inject constructor(
         sc.exceptionOrNull()?.message?.let { notes.add("SoundCloud: $it") }
 
         error(
-            if (preferences.currentSettings().isDeezerSignedIn) {
+            if (prefs.isDeezerSignedIn) {
                 notes.firstOrNull() ?: "No playable source found"
             } else {
                 "Sign in to Deezer in Settings for full MP3 playback. (${notes.firstOrNull().orEmpty()})"
@@ -521,7 +537,7 @@ class PlaybackController @Inject constructor(
         radioJob = scope.launch(Dispatchers.IO) {
             if (initialDelayMs > 0L) delay(initialDelayMs)
             val prefs = preferences.currentSettings()
-            if (!prefs.autoRadioQueue || !networkMonitor.isOnline.value) return@launch
+            if (prefs.localOnlyMode || !prefs.autoRadioQueue || !networkMonitor.isOnline.value) return@launch
             val blockedArtistsLower = prefs.blockedArtists.map { it.lowercase() }.toSet()
             _state.update { it.copy(isRadioLoading = true) }
             val result = deezerCatalogClient.getRadioQueue(seed)
@@ -870,17 +886,27 @@ class PlaybackController @Inject constructor(
                 val shuffle = json.optBoolean("shuffleEnabled", false)
                 val repeat = runCatching { RepeatMode.valueOf(json.optString("repeatMode", RepeatMode.OFF.name)) }
                     .getOrDefault(RepeatMode.OFF)
+                val restoredTrack = queue[savedIdx]
+                val restoredUri = restoredTrack.localUri?.takeIf { it.isNotBlank() }
+                    ?: restoredTrack.downloadedPath?.takeIf { it.isNotBlank() }
+                    ?: restoredTrack.id.removePrefix("dz_")
+                        .takeIf { restoredTrack.id.startsWith("dz_") && it.all(Char::isDigit) }
+                        ?.let { dzId ->
+                            val cached = java.io.File(context.cacheDir, "deezer_streams/dz_${dzId}.mp3")
+                            if (cached.exists() && cached.length() >= 16_384L) Uri.fromFile(cached).toString() else null
+                        }
                 Triple(
                     PlaybackUiState(
-                        currentTrack = queue[savedIdx],
+                        currentTrack = restoredTrack,
                         queue = queue,
                         currentIndex = savedIdx,
                         isPlaying = false,
                         isBuffering = false,
-                        durationMs = queue[savedIdx].durationMs,
+                        durationMs = restoredTrack.durationMs,
                         shuffleEnabled = shuffle,
                         repeatMode = repeat,
                         activeSourceLabel = label,
+                        activeMediaUri = restoredUri,
                     ),
                     posMs,
                     queue[savedIdx].id,

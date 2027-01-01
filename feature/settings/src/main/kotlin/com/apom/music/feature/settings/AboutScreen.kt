@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,13 +55,46 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.apom.music.core.designsystem.ApomLogoMark
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class AboutViewModel @Inject constructor(
+    private val updateChecker: GitHubUpdateChecker,
+) : ViewModel() {
+    val currentVersion: String = updateChecker.currentVersion
+
+    private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
+    val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
+
+    fun checkForUpdates() {
+        if (_updateState.value is UpdateCheckState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = UpdateCheckState.Checking
+            _updateState.value = updateChecker.checkLatestRelease()
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.value = UpdateCheckState.Idle
+    }
+}
 
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    viewModel: AboutViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val updateState by viewModel.updateState.collectAsState()
     val bgColor = MaterialTheme.colorScheme.background
     var heroEntered by remember { mutableStateOf(false) }
     val logoScale = remember { Animatable(0.84f) }
@@ -67,6 +102,12 @@ fun AboutScreen(
         heroEntered = true
         logoScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 240f))
     }
+
+    UpdateCheckDialog(
+        state = updateState,
+        onRetry = viewModel::checkForUpdates,
+        onDismiss = viewModel::dismissUpdateDialog,
+    )
 
     val openUrl: (String) -> Unit = { url ->
         runCatching {
@@ -149,7 +190,7 @@ fun AboutScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
-                            text = "Version 1.0.0",
+                            text = "Version ${viewModel.currentVersion}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -195,6 +236,12 @@ fun AboutScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        AboutActionLinkRow(
+                            icon = Icons.Rounded.Update,
+                            title = "Check for updates",
+                            subtitle = "Compare with latest GitHub release",
+                            onClick = viewModel::checkForUpdates,
+                        )
                         AboutActionLinkRow(
                             icon = Icons.Rounded.Person,
                             title = "GitHub Profile",

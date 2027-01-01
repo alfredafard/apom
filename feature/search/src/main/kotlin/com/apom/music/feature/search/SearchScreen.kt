@@ -88,6 +88,7 @@ data class SearchUiState(
     val onlinePlaylists: List<Playlist> = emptyList(),
     val isSearchingOnline: Boolean = false,
     val isOnline: Boolean = true,
+    val localOnlyMode: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -114,7 +115,25 @@ class SearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            preferences.settingsFlow.collect { blockedArtists.value = it.blockedArtists }
+            preferences.settingsFlow.collect { prefs ->
+                blockedArtists.value = prefs.blockedArtists
+                val prevLocalOnly = _state.value.localOnlyMode
+                _state.update {
+                    it.copy(
+                        localOnlyMode = prefs.localOnlyMode,
+                        onlineTracks = if (prefs.localOnlyMode) emptyList() else it.onlineTracks,
+                        onlineArtists = if (prefs.localOnlyMode) emptyList() else it.onlineArtists,
+                        onlinePlaylists = if (prefs.localOnlyMode) emptyList() else it.onlinePlaylists,
+                        isSearchingOnline = if (prefs.localOnlyMode) false else it.isSearchingOnline,
+                        selectedGenre = if (prefs.localOnlyMode) null else it.selectedGenre,
+                    )
+                }
+                if (prefs.localOnlyMode) {
+                    onlineJob?.cancel()
+                } else if (prevLocalOnly && _state.value.query.isNotBlank()) {
+                    triggerOnlineSearch(_state.value.query)
+                }
+            }
         }
         viewModelScope.launch {
             scanner.observeLocalTracks().collect { list ->
@@ -152,7 +171,7 @@ class SearchViewModel @Inject constructor(
 
     private fun triggerOnlineSearch(query: String, immediate: Boolean = false) {
         onlineJob?.cancel()
-        if (query.isBlank() || !networkMonitor.isOnline.value) {
+        if (query.isBlank() || _state.value.localOnlyMode || !networkMonitor.isOnline.value) {
             _state.update {
                 it.copy(
                     onlineTracks = emptyList(),
@@ -296,7 +315,13 @@ fun SearchScreen(
                     shape = CircleShape,
                     singleLine = true,
                     placeholder = {
-                        Text(if (state.isOnline) "Search tracks, playlists, genres..." else "Search Local music...")
+                        Text(
+                            if (state.isOnline && !state.localOnlyMode) {
+                                "Search tracks, playlists, genres..."
+                            } else {
+                                "Search Local music..."
+                            },
+                        )
                     },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
@@ -307,39 +332,45 @@ fun SearchScreen(
                         }
                     },
                 )
-                GenreFilterBar(
-                    selectedGenre = state.selectedGenre,
-                    onSelectGenre = viewModel::selectGenre,
-                )
-                if (state.query.isNotBlank()) {
-                    val tabs = listOf("All", "Tracks", "Artists", "Playlists")
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        tabs.forEachIndexed { idx, label ->
-                            SegmentedButton(
-                                selected = filterTab == idx,
-                                onClick = { filterTab = idx },
-                                shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
-                            ) { Text(label) }
+                if (!state.localOnlyMode) {
+                    GenreFilterBar(
+                        selectedGenre = state.selectedGenre,
+                        onSelectGenre = viewModel::selectGenre,
+                    )
+                    if (state.query.isBlank().not()) {
+                        val tabs = listOf("All", "Tracks", "Artists", "Playlists")
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            tabs.forEachIndexed { idx, label ->
+                                SegmentedButton(
+                                    selected = filterTab == idx,
+                                    onClick = { filterTab = idx },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
+                                ) { Text(label) }
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (!state.isOnline) {
+        if (!state.isOnline && !state.localOnlyMode) {
             item { OfflineStatusBanner(onOpenLocal = onOpenLocal) }
         }
 
         if (state.query.isBlank()) {
             item {
                 EmptyStatePanel(
-                    title = "Explore by genre or search",
-                    subtitle = "Find tracks and playlists on Deezer, or jump straight to your Local library.",
+                    title = if (state.localOnlyMode) "Search your device" else "Explore by genre or search",
+                    subtitle = if (state.localOnlyMode) {
+                        "Local-only mode is active. Online search and Feed are turned off."
+                    } else {
+                        "Find tracks and playlists on Deezer, or jump straight to your Local library."
+                    },
                     icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 )
             }
         } else {
-            if ((filterTab == 0 || filterTab == 1) && state.localResults.isNotEmpty()) {
+            if ((state.localOnlyMode || filterTab == 0 || filterTab == 1) && state.localResults.isNotEmpty()) {
                 item { Text("On this device", style = MaterialTheme.typography.titleLarge) }
                 items(state.localResults, key = { "loc_${it.id}" }, contentType = { "track" }) { track ->
                     InteractiveTrackRow(
@@ -353,9 +384,17 @@ fun SearchScreen(
                         onMoreClick = { actionTrack = track },
                     )
                 }
+            } else if (state.localOnlyMode && state.localResults.isEmpty()) {
+                item {
+                    EmptyStatePanel(
+                        title = "No local matches",
+                        subtitle = "No songs on this device match \"${state.query}\".",
+                        icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    )
+                }
             }
 
-            if (state.isOnline) {
+            if (state.isOnline && !state.localOnlyMode) {
                 if (state.isSearchingOnline) {
                     item {
                         Column(
